@@ -48,7 +48,12 @@ function png(buffer, w, h) {
   }
 
   async function plant(page, kind, i) {
-    await page.locator(`[data-seed="${kind}"]`).click();
+    const seed = page.locator(`[data-seed="${kind}"]`);
+    for (let i = 0; i < 30 && await seed.getAttribute('data-affordable') === 'false'; i++) {
+      await page.clock.runFor(200);
+    }
+    assert.equal(await seed.getAttribute('data-affordable'), 'true', `Afford ${kind} at ${await page.locator('#clock').textContent()}s remaining`);
+    await seed.click();
     const bed = page.locator(`[data-plot="${i}"]`);
     await bed.click();
     assert.equal(await bed.getAttribute('data-occupied'), 'true', `Plant ${kind} at bed ${i + 1}`);
@@ -102,9 +107,9 @@ function png(buffer, w, h) {
 
     await plant(page, 'rose', 5);
     await plant(page, 'rose', 8);
-    await page.clock.runFor(4200);
+    await page.clock.runFor(5400);
     await plant(page, 'sun', 3);
-    await page.clock.runFor(8100);
+    await page.clock.runFor(7300);
     await plant(page, 'orchid', 9);
     await page.clock.runFor(10200);
     await plant(page, 'rose', 6);

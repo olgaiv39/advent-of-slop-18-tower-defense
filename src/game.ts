@@ -15,7 +15,7 @@ export const spirits = {
   flake: { speed: 169, chill: 16, health: 21, size: 7, color: '#e5f7ff' },
   wisp: { speed: 125, chill: 23, health: 37, size: 10, color: '#aee8fc' },
   crystal: { speed: 95, chill: 30, health: 79, size: 12, color: '#c9caff' },
-  guardian: { speed: 119, chill: 42, health: 148, size: 16, color: '#a5eff2' },
+  guardian: { speed: 150, chill: 42, health: 148, size: 16, color: '#a5eff2' },
 } as const;
 
 export const plots: Point[] = [
@@ -52,7 +52,7 @@ const waves: SpiritKind[][] = [
   ['flake', 'wisp', 'flake', 'wisp', 'flake', 'wisp', 'flake'],
   ['wisp', 'flake', 'crystal', 'flake', 'wisp', 'crystal', 'flake', 'wisp'],
   ['crystal', 'flake', 'wisp', 'crystal', 'flake', 'wisp', 'crystal', 'wisp', 'flake'],
-  ['guardian', 'flake', 'guardian', 'wisp', 'crystal', 'guardian', 'flake', 'wisp', 'guardian', 'flake'],
+  ['guardian', 'guardian', 'flake', 'wisp', 'crystal', 'guardian', 'flake', 'wisp', 'guardian', 'flake'],
 ];
 waves.forEach((wave, index) => wave.forEach((kind, i) => schedule.push({ time: index * 15 + 0.55 + i * (1.72 - index * 0.22), kind })));
 
