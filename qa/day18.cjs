@@ -47,16 +47,79 @@ function png(buffer, w, h) {
     assert.ok(metrics.left >= 0);
   }
 
-  async function plant(page, kind, i) {
+  async function slowFrames(page) {
+    await page.evaluate(() => {
+      const cancel = window.cancelAnimationFrame;
+      window.requestAnimationFrame = (callback) => -window.setTimeout(() => callback(performance.now()), 750);
+      window.cancelAnimationFrame = (id) => id < 0 ? window.clearTimeout(-id) : cancel.call(window, id);
+    });
+  }
+
+  async function plant(page, kind, i, tap = false) {
     const seed = page.locator(`[data-seed="${kind}"]`);
     for (let i = 0; i < 30 && await seed.getAttribute('data-affordable') === 'false'; i++) {
       await page.clock.runFor(200);
     }
     assert.equal(await seed.getAttribute('data-affordable'), 'true', `Afford ${kind} at ${await page.locator('#clock').textContent()}s remaining`);
-    await seed.click();
     const bed = page.locator(`[data-plot="${i}"]`);
-    await bed.click();
+    if (tap) {
+      await seed.tap();
+      await bed.tap();
+    } else {
+      await seed.click();
+      await bed.click();
+    }
     assert.equal(await bed.getAttribute('data-occupied'), 'true', `Plant ${kind} at bed ${i + 1}`);
+  }
+
+  async function defend(page, tap = false) {
+    const started = await page.evaluate(() => performance.now());
+    await page.evaluate(() => {
+      new MutationObserver((_, observer) => {
+        if (document.querySelector('.page').dataset.state === 'win') {
+          window.wonAt = performance.now();
+          observer.disconnect();
+        }
+      }).observe(document.querySelector('.page'), { attributes: true });
+    });
+    const orders = [
+      [0, 'rose', 5], [0, 'rose', 8], [5400, 'sun', 3], [7300, 'orchid', 9],
+      [10200, 'rose', 6], [4000, 'lavender', 7], [6000, 'orchid', 4],
+    ];
+    for (const [wait, kind, index] of orders) {
+      if (wait) await page.clock.runFor(wait);
+      await plant(page, kind, index, tap);
+      if (capture && tap && kind === 'orchid' && index === 9) {
+        await page.screenshot({ path: `${output}/mobile-play.jpg`, type: 'jpeg', quality: 89 });
+      }
+    }
+    const now = await page.evaluate(() => performance.now());
+    await page.clock.runFor(59800 - (now - started));
+    assert.equal(await page.locator('.page').getAttribute('data-state'), 'playing');
+    await page.clock.runFor(1200);
+    await page.getByRole('heading', { name: 'Midnight has arrived.' }).waitFor();
+    const wonAt = (await page.evaluate(() => window.wonAt)) - started;
+    assert.ok(wonAt >= 60000 && wonAt <= 60751, `Victory should land within one 750 ms frame of midnight: ${wonAt} ms`);
+    console.log(`${tap ? 'Mobile' : 'Desktop'} victory at ${wonAt} active ms with 750 ms frame gaps.`);
+  }
+
+  async function postcardFrom(page) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Download the postcard/ }).click(),
+    ]);
+    assert.equal(download.suggestedFilename(), 'the-midnight-bloom-christmas-postcard.png');
+    assert.equal(await download.failure(), null);
+    const postcard = await fs.readFile(await download.path());
+    png(postcard, 1800, 1320);
+    const opened = await page.evaluate(async (data) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + data;
+      await image.decode();
+      return [image.naturalWidth, image.naturalHeight];
+    }, postcard.toString('base64'));
+    assert.deepEqual(opened, [1800, 1320]);
+    return download;
   }
 
   try {
@@ -73,8 +136,14 @@ function png(buffer, w, h) {
     await page.waitForFunction(() => document.querySelector('#sound').getAttribute('aria-pressed') === 'true');
     await page.getByRole('button', { name: 'Sound on' }).click();
 
-    await page.clock.pauseAt(new Date(Date.now() + 10000));
+    await slowFrames(page);
     await page.getByRole('button', { name: /Begin the Night/ }).click();
+    await new Promise((resolve) => setTimeout(resolve, 3200));
+    const reading = Number(await page.locator('#clock').textContent());
+    assert.ok(reading <= 58 && reading >= 56, `Active countdown after 3.2 real seconds at ~1.33 FPS: ${reading}`);
+    console.log(`Real-time 3.2-second low-FPS probe: ${reading} seconds shown.`);
+    await page.clock.pauseAt(new Date(Date.now() + 10000));
+    await page.getByRole('button', { name: 'Restart' }).click();
     assert.equal(await page.locator('#clock').textContent(), '60');
     await page.keyboard.press('Escape');
     await page.clock.runFor(5000);
@@ -105,53 +174,29 @@ function png(buffer, w, h) {
     await page.getByRole('button', { name: 'Restart' }).click();
     assert.equal(await page.locator('[data-occupied]').count(), 0);
 
-    await plant(page, 'rose', 5);
-    await plant(page, 'rose', 8);
-    await page.clock.runFor(5400);
-    await plant(page, 'sun', 3);
-    await page.clock.runFor(7300);
-    await plant(page, 'orchid', 9);
-    await page.clock.runFor(10200);
-    await plant(page, 'rose', 6);
-    await page.clock.runFor(4000);
-    await plant(page, 'lavender', 7);
-    await page.clock.runFor(6000);
-    await plant(page, 'orchid', 4);
-    await page.clock.runFor(30000);
-    await page.getByRole('heading', { name: 'Midnight has arrived.' }).waitFor();
+    await defend(page);
     assert.match(await page.locator('#end-score').textContent(), /warmth kept/);
     await page.getByText('And the garden is still alive.', { exact: true }).waitFor();
+
+    // Export while the win is still animating. The postcard itself is already fully bloomed.
+    const download = await postcardFrom(page);
+    if (capture) await download.saveAs(`${output}/christmas-postcard.png`);
+    await page.clock.runFor(5300);
 
     if (capture) {
       await page.mouse.move(20, 120);
       await page.screenshot({ path: `${output}/victory.jpg`, type: 'jpeg', quality: 89, animations: 'disabled' });
       await page.setViewportSize({ width: 1200, height: 630 });
-      await page.clock.runFor(300);
+      await page.clock.runFor(850);
       assert.ok(await page.locator('#garden').evaluate((canvas) => {
         const ctx = canvas.getContext('2d');
-        return ctx.getImageData(Math.round(canvas.width * 0.499), Math.round(canvas.height * 0.46), 1, 1).data[3] > 200;
+        return ctx.getImageData(Math.round(canvas.width * 0.499), Math.round(canvas.height * 0.453), 1, 1).data[3] > 200;
       }), 'The flower is visible after the viewport redraw');
       await framing(page);
       await page.screenshot({ path: previewPath, type: 'png', animations: 'disabled' });
       png(await fs.readFile(previewPath), 1200, 630);
     }
 
-    const [download] = await Promise.all([
-      page.waitForEvent('download'),
-      page.getByRole('button', { name: /Download the postcard/ }).click(),
-    ]);
-    assert.equal(download.suggestedFilename(), 'the-midnight-bloom-christmas-postcard.png');
-    assert.equal(await download.failure(), null);
-    const postcard = await fs.readFile(await download.path());
-    png(postcard, 1800, 1320);
-    const opened = await page.evaluate(async (data) => {
-      const image = new Image();
-      image.src = 'data:image/png;base64,' + data;
-      await image.decode();
-      return [image.naturalWidth, image.naturalHeight];
-    }, postcard.toString('base64'));
-    assert.deepEqual(opened, [1800, 1320]);
-    if (capture) await download.saveAs(`${output}/christmas-postcard.png`);
     if (!capture) {
       const og = await page.locator('meta[property="og:image"]').getAttribute('content');
       assert.equal(og, url + 'preview.png');
@@ -164,15 +209,18 @@ function png(buffer, w, h) {
 
     const mobile = await open({ width: 390, height: 844 }, true);
     if (capture) await mobile.screenshot({ path: `${output}/mobile.jpg`, type: 'jpeg', quality: 89 });
+    await slowFrames(mobile);
+    await mobile.clock.pauseAt(new Date(Date.now() + 10000));
     await mobile.getByRole('button', { name: /Begin the Night/ }).tap();
-    await mobile.locator('[data-seed="sun"]').tap();
-    await mobile.locator('[data-plot="4"]').tap();
-    assert.equal(await mobile.locator('[data-plot="4"]').getAttribute('data-occupied'), 'true');
+    await mobile.clock.runFor(24900);
+    await mobile.getByRole('heading', { name: 'Some flowers need a little more time.' }).waitFor();
+    await mobile.getByRole('button', { name: 'Play again' }).tap();
+    await defend(mobile, true);
+    await postcardFrom(mobile);
     await framing(mobile);
-    if (capture) await mobile.screenshot({ path: `${output}/mobile-play.jpg`, type: 'jpeg', quality: 89 });
     await mobile.close();
     assert.deepEqual(errors, []);
-    console.log('Mobile verified at 390 × 844: opening, touch planting, proportional globe, no overflow. No browser errors or failed requests.');
+    console.log('Mobile verified at 390 × 844: opening, touch planting, defeat, victory, postcard, proportional globe, no overflow. No browser errors or failed requests.');
   } finally {
     await browser.close();
   }
