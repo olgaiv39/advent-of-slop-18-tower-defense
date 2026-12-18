@@ -11,7 +11,7 @@ jobs:
     timeout-minutes: 8
     env:
       SITE: https://olgaiv39.github.io/advent-of-slop-18-tower-defense
-      RELEASE: 561179843b278cddf6c3c650545bc41a33cfbc3d
+      RELEASE: 875a5bd9d758bbb900e3ab2731731c6f23f33fbf
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
