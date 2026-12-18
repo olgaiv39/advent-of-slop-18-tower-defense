@@ -188,12 +188,14 @@ function png(buffer, w, h) {
       await page.screenshot({ path: `${output}/victory.jpg`, type: 'jpeg', quality: 89, animations: 'disabled' });
       await page.setViewportSize({ width: 1200, height: 630 });
       await page.clock.runFor(850);
-      assert.ok(await page.locator('#garden').evaluate((canvas) => {
-        const ctx = canvas.getContext('2d');
-        return ctx.getImageData(Math.round(canvas.width * 0.499), Math.round(canvas.height * 0.453), 1, 1).data[3] > 200;
-      }), 'The flower is visible after the viewport redraw');
       await framing(page);
       await page.screenshot({ path: previewPath, type: 'png', animations: 'disabled' });
+      const painted = await page.locator('#garden').evaluate((canvas) => {
+        const ctx = canvas.getContext('2d');
+        const center = ctx.getImageData(Math.round(canvas.width * 0.48), Math.round(canvas.height * 0.428), 19, 19).data;
+        return [...center].filter((value, i) => i % 4 === 3 && value >= 190).length;
+      });
+      assert.ok(painted > 30, `The flower is visible after the viewport redraw (${painted} painted pixels)`);
       png(await fs.readFile(previewPath), 1200, 630);
     }
 

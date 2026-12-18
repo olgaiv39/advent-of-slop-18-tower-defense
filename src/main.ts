@@ -147,6 +147,10 @@ function show(next: State, moveFocus = true) {
   if (next === 'paused') find('resume').focus({ preventScroll: true });
 }
 
+function redraw() {
+  scene.draw(ctx, game, animation, state === 'paused', state === 'playing' || state === 'paused', selected, hover, ending);
+}
+
 function resizeCanvas() {
   const ratio = Math.min(1, globe.clientWidth * Math.min(devicePixelRatio, 1.5) / width);
   const pixels = Math.max(1, Math.round(width * ratio));
@@ -154,6 +158,7 @@ function resizeCanvas() {
   canvas.width = pixels;
   canvas.height = Math.round(height * ratio) || 1;
   ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  redraw();
   drawAt = -Infinity;
 }
 
@@ -280,7 +285,7 @@ function frame(now: number) {
   if (state === 'playing') advance(now);
   if (previous === 'win' || previous === 'loss') ending += dt;
   if (now - drawAt >= drawInterval && (state !== 'paused' || drawAt === -Infinity)) {
-    scene.draw(ctx, game, animation, state === 'paused', state === 'playing' || state === 'paused', selected, hover, ending);
+    redraw();
     drawAt = now;
   }
   frameId = requestAnimationFrame(frame);
