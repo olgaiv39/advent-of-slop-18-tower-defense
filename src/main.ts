@@ -79,20 +79,29 @@ const seedButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('.se
 const canvas = find<HTMLCanvasElement>('garden');
 const ctx = canvas.getContext('2d')!;
 const status = find('plant-status');
+const waveLabel = find('wave-label');
+const clock = find('clock');
+const sunReadout = find('sun');
+const heatReadout = find('heat');
+const timeLine = find('time-line');
 
 type State = 'intro' | 'playing' | 'paused' | 'win' | 'loss';
 let state: State = 'intro';
 let game = new Garden();
 let selected: Defender | null = null;
 let hover: number | null = null;
-let last = 0;
-let remainder = 0;
+let lastFrame: number | null = null;
+let drawAt = -Infinity;
+let activeSince = 0;
+let elapsed = 0;
+let ticks = 0;
 let animation = 0;
 let ending = 0;
 let frameId = 0;
 let sound = false;
 let audio: AudioContext | undefined;
-const step = 1 / 60;
+const ticksPerSecond = 60;
+const drawInterval = 32;
 
 for (const [i, control] of seedButtons.entries()) {
   const icon = control.querySelector('canvas')!;
@@ -120,6 +129,7 @@ function chime(notes: number[], time = 0.13, loudness = 0.037) {
 
 function show(next: State, moveFocus = true) {
   state = next;
+  drawAt = -Infinity;
   page.dataset.state = next;
   find('intro').hidden = next !== 'intro';
   find('hud').hidden = next !== 'playing' && next !== 'paused';
@@ -137,41 +147,53 @@ function show(next: State, moveFocus = true) {
   if (next === 'paused') find('resume').focus({ preventScroll: true });
 }
 
+function redraw() {
+  scene.draw(ctx, game, animation, state === 'paused', state === 'playing' || state === 'paused', selected, hover, ending);
+}
+
 function resizeCanvas() {
-  const ratio = Math.min(1.3, Math.max(0.8, globe.clientWidth * devicePixelRatio / width));
-  canvas.width = Math.round(width * ratio);
-  canvas.height = Math.round(height * ratio);
+  const ratio = Math.min(1, globe.clientWidth * Math.min(devicePixelRatio, 1.5) / width);
+  const pixels = Math.max(1, Math.round(width * ratio));
+  if (canvas.width === pixels) return;
+  canvas.width = pixels;
+  canvas.height = Math.round(height * ratio) || 1;
   ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+  redraw();
+  drawAt = -Infinity;
 }
 
 function updateReadout() {
   const wave = Math.min(3, Math.floor(game.time / 15));
   const waveText = `Wave ${wave + 1} of 4 · ${waveNames[wave]}`;
-  if (find('wave-label').textContent !== waveText) find('wave-label').textContent = waveText;
+  if (waveLabel.textContent !== waveText) waveLabel.textContent = waveText;
   const seconds = String(Math.ceil(duration - game.time)).padStart(2, '0');
-  if (find('clock').textContent !== seconds) find('clock').textContent = seconds;
+  if (clock.textContent !== seconds) clock.textContent = seconds;
   const sun = String(Math.floor(game.sun));
-  if (find('sun').textContent !== sun) {
-    find('sun').textContent = sun;
+  if (sunReadout.textContent !== sun) {
+    sunReadout.textContent = sun;
     seedButtons.forEach((button, i) => { button.dataset.affordable = String(game.sun >= plants[seeds[i]!].cost); });
   }
   const warmth = `${game.heat}%`;
-  if (find('heat').textContent !== warmth) find('heat').textContent = warmth;
-  find('heat').classList.toggle('low', game.heat <= 30);
-  find('time-line').style.transform = `scaleX(${1 - game.time / duration})`;
+  if (heatReadout.textContent !== warmth) {
+    heatReadout.textContent = warmth;
+    heatReadout.classList.toggle('low', game.heat <= 30);
+  }
+  timeLine.style.transform = `scaleX(${1 - game.time / duration})`;
 }
 
 function reset() {
   game = new Garden();
   hover = null;
-  remainder = 0;
+  elapsed = 0;
+  ticks = 0;
+  activeSince = performance.now();
   ending = 0;
   scene.clear();
   bedButtons.forEach((button, i) => {
     button.removeAttribute('data-occupied');
     button.setAttribute('aria-label', `Planting bed ${i + 1}`);
   });
-  find('sun').textContent = '';
+  sunReadout.textContent = '';
   updateReadout();
   show('playing');
   select('rose');
@@ -194,6 +216,8 @@ for (const [i, button] of bedButtons.entries()) {
   button.addEventListener('blur', () => { hover = null; });
   button.addEventListener('click', () => {
     if (!selected || state !== 'playing') return;
+    advance(performance.now());
+    if (game.result) return;
     const planted = game.residents[i];
     if (planted) {
       status.textContent = `${plants[planted.kind].name} · ${plants[planted.kind].detail}`;
@@ -224,34 +248,54 @@ function finish(outcome: 'win' | 'loss') {
   chime(outcome === 'win' ? [392, 523.25, 659.25, 783.99, 1046.5] : [392, 293.66], 0.36, 0.045);
 }
 
-function frame(now: number) {
-  const dt = last ? Math.min((now - last) / 1000, 0.2) : 0;
-  last = now;
-  if (state !== 'paused') animation += dt;
-  if (state === 'playing') {
-    remainder += dt;
-    const warmth = game.heat;
-    const warmed = game.warmed;
-    while (remainder >= step && !game.result) {
-      game.step(step);
-      remainder -= step;
-    }
-    if (game.warmed > warmed) chime([897], 0.105, 0.016);
-    if (game.heat < warmth) chime([196], 0.25, 0.023);
-    updateReadout();
-    if (game.result) finish(game.result);
-  } else if (state === 'win' || state === 'loss') {
-    ending += dt;
+function advance(now: number) {
+  // Rendering may skip frames. Catch the fixed-step simulation up to the active wall clock.
+  const due = Math.min(duration * ticksPerSecond, Math.floor((elapsed + now - activeSince) * ticksPerSecond / 1000 + 1e-7));
+  if (due <= ticks) return;
+  const { heat, warmed } = game;
+  while (ticks < due && !game.result) {
+    ticks++;
+    game.step(ticks / ticksPerSecond - game.time);
   }
-  scene.draw(ctx, game, animation, state === 'paused' ? 0 : dt, state === 'playing' || state === 'paused', selected, hover, ending);
+  if (game.warmed > warmed) chime([897], 0.105, 0.016);
+  if (game.heat < heat) chime([196], 0.25, 0.023);
+  updateReadout();
+  if (game.result) finish(game.result);
+}
+
+function pause(moveFocus = true) {
+  const now = performance.now();
+  advance(now);
+  if (game.result) return;
+  elapsed += now - activeSince;
+  show('paused', moveFocus);
+}
+
+function resume() {
+  activeSince = performance.now();
+  lastFrame = null;
+  show('playing');
+}
+
+function frame(now: number) {
+  const dt = lastFrame === null ? 0 : (now - lastFrame) / 1000;
+  lastFrame = now;
+  const previous = state;
+  if (state !== 'paused') animation += dt;
+  if (state === 'playing') advance(now);
+  if (previous === 'win' || previous === 'loss') ending += dt;
+  if (now - drawAt >= drawInterval && (state !== 'paused' || drawAt === -Infinity)) {
+    redraw();
+    drawAt = now;
+  }
   frameId = requestAnimationFrame(frame);
 }
 
 find('start').addEventListener('click', reset);
 find('again').addEventListener('click', reset);
 find('restart').addEventListener('click', reset);
-find('pause').addEventListener('click', () => show('paused'));
-find('resume').addEventListener('click', () => { last = 0; show('playing'); });
+find('pause').addEventListener('click', () => pause());
+find('resume').addEventListener('click', resume);
 find('postcard').addEventListener('click', () => downloadPostcard(image, game));
 
 find('sound').addEventListener('click', async () => {
@@ -273,11 +317,10 @@ document.addEventListener('keydown', (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
   if (event.key === 'Escape' && state === 'playing') {
     event.preventDefault();
-    show('paused');
+    pause();
   } else if (event.key === 'Escape' && state === 'paused') {
     event.preventDefault();
-    last = 0;
-    show('playing');
+    resume();
   } else if (state === 'playing' && /^[1-4]$/.test(event.key)) {
     const index = Number(event.key) - 1;
     select(seeds[index]!);
@@ -287,10 +330,10 @@ document.addEventListener('keydown', (event) => {
 
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (state === 'playing') show('paused', false);
+    if (state === 'playing') pause(false);
     cancelAnimationFrame(frameId);
     frameId = 0;
-    last = 0;
+    lastFrame = null;
   } else if (!frameId) {
     if (state === 'paused') find('resume').focus({ preventScroll: true });
     frameId = requestAnimationFrame(frame);
