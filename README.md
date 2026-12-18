@@ -1,32 +1,28 @@
-# My Advent of AI Slop entry
+# The Midnight Bloom
 
-A template for [Advent of AI Slop](https://advent-of-slop.quesma.com): one small web page a day, 1 to 24 December
-2026, built with any AI tool and published on your own GitHub Pages. One copy of this template per day.
+*Sixty Seconds Until a Miracle*
 
-1. **Use this template** (the green button above) to make your own copy. Owner: you. Visibility: public. Name: the
-   one shown behind the day's door, such as `advent-of-slop-01-living-fishtank`.
-2. Switch on publishing, as below.
-3. Tell your coding agent what you want to build, and give it the instructions shown next to the day's idea.
+A nonviolent Christmas tower defense game, made for [Advent of AI Slop, Day 18](https://advent-of-slop.quesma.com/day/18/). [Play The Midnight Bloom](https://olgaiv39.github.io/advent-of-slop-18-tower-defense/).
 
-## Publishing
+Choose seeds and plant them in the brass rings. Sunflowers gather sunlight, Ember Roses warm individual spirits, Lavender slows them, and Moon Orchids warm everyone within reach. Hold the conservatory for sixty active seconds. A flower that reaches zero warmth freezes; a flower that survives blossoms at midnight and unlocks a downloadable Christmas postcard.
 
-Every push to `main` publishes the page at `https://<you>.github.io/<repository>/`. GitHub needs it switched on
-once per repository:
+Use a mouse, touch, or the keyboard. Keys 1–4 select seeds, Tab moves between controls, and Escape pauses or resumes. The game also pauses when the tab is hidden. Sound is optional.
 
-- **Settings > Pages > Source: GitHub Actions**
-- or, with the GitHub CLI: `gh api -X POST "repos/{owner}/{repo}/pages" -f build_type=workflow`
+## Development
 
-If a "Publish" run failed before that, open it in the **Actions** tab and press **Re-run all jobs**.
-
-## More
-
-Step by step, from no GitHub account at all: [how to start](https://advent-of-slop.quesma.com/start/).
-
-It is Vite and TypeScript with pnpm, and a workflow that publishes every push to `main`. What you build is yours
-to choose. Details for you and your agent: [AGENTS.md](AGENTS.md).
+Use the Node version in `.nvmrc` and the package manager version in `package.json`.
 
 ```sh
-pnpm install
-pnpm dev      # http://localhost:5173/
+pnpm install --frozen-lockfile
+pnpm dev
 pnpm build
+node --test tests/garden.test.mjs
 ```
+
+A fixed-step TypeScript garden model drives one Canvas 2D scene. The environment is a local WebP, with plant silhouettes, the flower, sprites, snow, and bloom effects drawn independently. The postcard is composited and encoded in the browser. The inherited GitHub Actions workflow publishes the static Vite build.
+
+## Sources and how it was made
+
+- The conservatory is an original illustration made for this game with OpenAI’s built-in image generation tool and stored at `public/art/conservatory.webp`. Its prompt called for a complete antique brass snow globe, a lantern-lit Victorian iron-and-glass conservatory, and an open, obliquely viewed garden floor in a midnight-blue, emerald, and antique-gold watercolor storybook style.
+- The [Advent starter](https://github.com/QuesmaOrg/advent-of-slop-template) supplies the badge, share menu, and publishing workflow. The game uses system fonts and original procedural Web Audio chimes.
+- Built with OpenAI GPT-6 in the Codex harness. The image model identifier and exact token usage were unavailable.
