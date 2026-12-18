@@ -126,6 +126,11 @@ function png(buffer, w, h) {
       await page.mouse.move(20, 120);
       await page.screenshot({ path: `${output}/victory.jpg`, type: 'jpeg', quality: 89, animations: 'disabled' });
       await page.setViewportSize({ width: 1200, height: 630 });
+      await page.clock.runFor(300);
+      assert.ok(await page.locator('#garden').evaluate((canvas) => {
+        const ctx = canvas.getContext('2d');
+        return ctx.getImageData(Math.round(canvas.width * 0.499), Math.round(canvas.height * 0.46), 1, 1).data[3] > 200;
+      }), 'The flower is visible after the viewport redraw');
       await framing(page);
       await page.screenshot({ path: previewPath, type: 'png', animations: 'disabled' });
       png(await fs.readFile(previewPath), 1200, 630);
