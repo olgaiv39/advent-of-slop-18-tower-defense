@@ -1,0 +1,2 @@
+3828fb7784d5345d840b08382bec358b12bdd8bc505bdf747b4db5d1e6bed4ba  public/preview.png
+bea273daeacc1bc2ae11868da2926bc539de42b885b1ba80993f860df410cc7d  qa-output/christmas-postcard.png
