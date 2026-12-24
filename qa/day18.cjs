@@ -201,8 +201,8 @@ function png(buffer, w, h) {
 
     if (!capture) {
       const og = await page.locator('meta[property="og:image"]').getAttribute('content');
-      assert.equal(og, url + 'preview.png');
-      const preview = await page.request.get(og);
+      assert.equal(og, new URL('preview.png', process.env.PAGES_SITE_URL || url).href);
+      const preview = await page.request.get(new URL('preview.png', url).href);
       assert.ok(preview.ok());
       png(await preview.body(), 1200, 630);
     }

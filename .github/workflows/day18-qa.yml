@@ -1,16 +1,16 @@
 name: Verify the midnight garden
 on:
-  push:
-    branches: [day18-validation]
-    paths: [src/**, tests/**, index.html, public/art/**, .github/workflows/day18-qa.yml, qa/day18.cjs]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
@@ -44,11 +44,6 @@ jobs:
           split -b 400000 -d -a 3 public/preview.png qa-output/parts/preview-
           split -b 400000 -d -a 3 qa-output/christmas-postcard.png qa-output/parts/postcard-
           sha256sum public/preview.png qa-output/christmas-postcard.png > qa-output/sha256.txt
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add public/preview.png qa-output/*.jpg qa-output/parts qa-output/sha256.txt
-          git commit -m 'Capture the conservatory, victory, and Christmas postcard'
-          git push origin HEAD:day18-validation
       - uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f
         if: always()
         with:
