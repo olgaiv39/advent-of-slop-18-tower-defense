@@ -26,3 +26,7 @@ A fixed-step TypeScript garden model drives one Canvas 2D scene. The environment
 - The conservatory is an original illustration made for this game with OpenAI’s built-in image generation tool and stored at `public/art/conservatory.webp`. Its prompt called for a complete antique brass snow globe, a lantern-lit Victorian iron-and-glass conservatory, and an open, obliquely viewed garden floor in a midnight-blue, emerald, and antique-gold watercolor storybook style.
 - The [Advent starter](https://github.com/QuesmaOrg/advent-of-slop-template) supplies the badge, share menu, and publishing workflow. The game uses system fonts and original procedural Web Audio chimes.
 - Built with OpenAI GPT-6 in the Codex harness. The image model identifier and exact token usage were unavailable.
+
+## Docker
+
+Run `docker compose up --build` to serve the production build locally. See the [Docker guide](docs/docker.md) for the port, development and validation commands.
