@@ -2,6 +2,9 @@ export type Point = readonly [number, number];
 export type Defender = keyof typeof plants;
 export type SpiritKind = keyof typeof spirits;
 export const duration = 60;
+const ticksPerSecond = 60;
+const tickTolerance = 1e-7;
+const sunflowerInterval = 4 * ticksPerSecond;
 export const flower: Point = [599, 437];
 
 export const plants = {
@@ -74,7 +77,9 @@ export function position(at: number): Point {
   return [a.point[0] + (b.point[0] - a.point[0]) * t, a.point[1] + (b.point[1] - a.point[1]) * t];
 }
 
-type Resident = { kind: Defender; ready: number; planted: number };
+type Resident = { planted: number } & (
+  { kind: 'sun'; readyTick: number } | { kind: Exclude<Defender, 'sun'>; ready: number }
+);
 export type Spirit = { kind: SpiritKind; at: number; point: Point; health: number; id: number; slow: boolean };
 export type Event =
   | { kind: 'plant' | 'warm' | 'frost' | 'sun' | 'orchid'; point: Point }
@@ -90,19 +95,35 @@ export class Garden {
   events: Event[] = [];
   result: 'win' | 'loss' | null = null;
   private spawn = 0;
+  private tick = 0;
+  private requestedTime = 0;
 
   plant(index: number, kind: Defender) {
-    if (this.result || !plots[index] || this.residents[index] || this.sun < plants[kind].cost) return false;
+    if (this.result || !Number.isInteger(index) || !plots[index] || !Object.hasOwn(plants, kind) ||
+        this.residents[index] || this.sun < plants[kind].cost) return false;
     this.sun -= plants[kind].cost;
-    this.residents[index] = { kind, ready: this.time + (kind === 'sun' ? 4 : 0), planted: this.time };
+    this.residents[index] = kind === 'sun'
+      ? { kind, readyTick: this.tick + sunflowerInterval, planted: this.time }
+      : { kind, ready: this.time, planted: this.time };
     this.events.push({ kind: 'plant', point: plots[index] });
     return true;
   }
 
   step(dt: number) {
-    if (this.result || dt <= 0) return;
-    dt = Math.min(dt, duration - this.time);
-    this.time += dt;
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    this.advanceTo(this.requestedTime + dt);
+  }
+
+  advanceTo(seconds: number) {
+    if (this.result || !Number.isFinite(seconds) || seconds <= this.requestedTime) return;
+    this.requestedTime = Math.min(seconds, duration);
+    const due = Math.min(duration * ticksPerSecond, Math.floor(this.requestedTime * ticksPerSecond + tickTolerance));
+    while (this.tick < due && !this.result) this.runTick(++this.tick / ticksPerSecond);
+  }
+
+  private runTick(time: number) {
+    const dt = time - this.time;
+    this.time = time;
     this.sun += dt * 4.1;
     while (schedule[this.spawn] && schedule[this.spawn]!.time <= this.time) {
       const { kind } = schedule[this.spawn]!;
@@ -116,14 +137,16 @@ export class Garden {
     }
 
     this.residents.forEach((resident, i) => {
-      if (!resident || resident.ready > this.time || resident.kind === 'lavender') return;
+      if (!resident || resident.kind === 'lavender') return;
       const point = plots[i]!;
       if (resident.kind === 'sun') {
+        if (resident.readyTick > this.tick) return;
         this.sun += 16;
-        resident.ready += 4;
+        resident.readyTick += sunflowerInterval;
         this.events.push({ kind: 'sun', point });
         return;
       }
+      if (resident.ready > this.time) return;
       const inRange = this.visitors.filter((visitor) => visitor.health > 0 && distance(point, visitor.point) <= plants[resident.kind].range);
       if (!inRange.length) return;
       if (resident.kind === 'rose') {

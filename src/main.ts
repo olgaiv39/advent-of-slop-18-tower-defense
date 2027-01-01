@@ -94,13 +94,11 @@ let lastFrame: number | null = null;
 let drawAt = -Infinity;
 let activeSince = 0;
 let elapsed = 0;
-let ticks = 0;
 let animation = 0;
 let ending = 0;
 let frameId = 0;
 let sound = false;
 let audio: AudioContext | undefined;
-const ticksPerSecond = 60;
 const drawInterval = 32;
 
 for (const [i, control] of seedButtons.entries()) {
@@ -185,7 +183,6 @@ function reset() {
   game = new Garden();
   hover = null;
   elapsed = 0;
-  ticks = 0;
   activeSince = performance.now();
   ending = 0;
   scene.clear();
@@ -249,14 +246,9 @@ function finish(outcome: 'win' | 'loss') {
 }
 
 function advance(now: number) {
-  // Rendering may skip frames. Catch the fixed-step simulation up to the active wall clock.
-  const due = Math.min(duration * ticksPerSecond, Math.floor((elapsed + now - activeSince) * ticksPerSecond / 1000 + 1e-7));
-  if (due <= ticks) return;
-  const { heat, warmed } = game;
-  while (ticks < due && !game.result) {
-    ticks++;
-    game.step(ticks / ticksPerSecond - game.time);
-  }
+  const { time, heat, warmed } = game;
+  game.advanceTo((elapsed + now - activeSince) / 1000);
+  if (time === game.time) return;
   if (game.warmed > warmed) chime([897], 0.105, 0.016);
   if (game.heat < heat) chime([196], 0.25, 0.023);
   updateReadout();
