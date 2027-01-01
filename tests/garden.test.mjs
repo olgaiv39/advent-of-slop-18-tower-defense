@@ -71,3 +71,59 @@ test('a sunflower produces its first bonus at four active seconds', () => {
   garden.step(0.1);
   assert.ok(Math.abs(garden.sun - before - 16.41) < 1e-8);
 });
+
+test('elapsed partitions reproduce the same event trace and terminal accounting', () => {
+  function run(parts) {
+    const garden = new Garden();
+    garden.plant(5, 'rose');
+    garden.plant(8, 'rose');
+    let index = 0;
+    while (!garden.result && index < 12000) {
+      garden.step(parts[index++ % parts.length]);
+    }
+    assert.ok(garden.result);
+    return { time: garden.time, sun: garden.sun, heat: garden.heat, warmed: garden.warmed,
+      result: garden.result, visitors: garden.visitors, events: garden.drain() };
+  }
+  const clock = run([1/60]);
+  assert.equal(clock.warmed, 24);
+  for (const partition of [[60],[1/30],[1/90],[1/120],[1/144],[.003,.042,.007,2.2,.001]]) {
+    assert.deepEqual(run(partition), clock);
+  }
+});
+
+test('fractional time carries through the authored first spawn tick', () => {
+  const garden = new Garden();
+  garden.step(.549);
+  assert.equal(garden.visitors.length, 0);
+  garden.step(.001);
+  assert.equal(garden.time, .55);
+  assert.equal(garden.visitors.length, 1);
+  assert.equal(garden.visitors[0].id, 0);
+  assert.ok(Math.abs(garden.visitors[0].at - 169/60) < 1e-12);
+});
+
+test('huge elapsed input stops once and pays every sunflower due before the outcome', () => {
+  const garden = new Garden();
+  assert.ok(garden.plant(0, 'sun'));
+  garden.step(1e100);
+  assert.equal(garden.result, 'loss');
+  const sunny = garden.drain().filter(event => event.kind === 'sun');
+  assert.equal(sunny.length, Math.floor(garden.time / 4));
+  const finished = garden.time;
+  garden.step(60);
+  assert.equal(garden.time, finished);
+  assert.deepEqual(garden.drain(), []);
+});
+
+test('bad clock and purchase inputs cannot corrupt garden state', () => {
+  const garden = new Garden();
+  for (const value of [NaN, Infinity, -Infinity, -1, 0]) garden.step(value);
+  assert.equal(garden.time, 0);
+  assert.equal(garden.sun, 125);
+  assert.equal(garden.plant(0, 'constructor'), false);
+  assert.equal(garden.plant(.5, 'rose'), false);
+  garden.advanceTo(1);
+  garden.advanceTo(.5);
+  assert.equal(garden.time, 1);
+});

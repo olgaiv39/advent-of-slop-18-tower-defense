@@ -2,6 +2,8 @@ export type Point = readonly [number, number];
 export type Defender = keyof typeof plants;
 export type SpiritKind = keyof typeof spirits;
 export const duration = 60;
+const ticksPerSecond = 60;
+const tickTolerance = 1e-7;
 export const flower: Point = [599, 437];
 
 export const plants = {
@@ -90,9 +92,12 @@ export class Garden {
   events: Event[] = [];
   result: 'win' | 'loss' | null = null;
   private spawn = 0;
+  private tick = 0;
+  private requestedTime = 0;
 
   plant(index: number, kind: Defender) {
-    if (this.result || !plots[index] || this.residents[index] || this.sun < plants[kind].cost) return false;
+    if (this.result || !Number.isInteger(index) || !plots[index] || !Object.hasOwn(plants, kind) ||
+        this.residents[index] || this.sun < plants[kind].cost) return false;
     this.sun -= plants[kind].cost;
     this.residents[index] = { kind, ready: this.time + (kind === 'sun' ? 4 : 0), planted: this.time };
     this.events.push({ kind: 'plant', point: plots[index] });
@@ -100,9 +105,20 @@ export class Garden {
   }
 
   step(dt: number) {
-    if (this.result || dt <= 0) return;
-    dt = Math.min(dt, duration - this.time);
-    this.time += dt;
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    this.advanceTo(this.requestedTime + dt);
+  }
+
+  advanceTo(seconds: number) {
+    if (this.result || !Number.isFinite(seconds) || seconds <= this.requestedTime) return;
+    this.requestedTime = Math.min(seconds, duration);
+    const due = Math.min(duration * ticksPerSecond, Math.floor(this.requestedTime * ticksPerSecond + tickTolerance));
+    while (this.tick < due && !this.result) this.runTick(++this.tick / ticksPerSecond);
+  }
+
+  private runTick(time: number) {
+    const dt = time - this.time;
+    this.time = time;
     this.sun += dt * 4.1;
     while (schedule[this.spawn] && schedule[this.spawn]!.time <= this.time) {
       const { kind } = schedule[this.spawn]!;
