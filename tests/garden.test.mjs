@@ -127,3 +127,57 @@ test('bad clock and purchase inputs cannot corrupt garden state', () => {
   garden.advanceTo(.5);
   assert.equal(garden.time, 1);
 });
+
+test('two sunflowers pay on the same exact tick before a boundary purchase', () => {
+  const garden = new Garden();
+  garden.advanceTo(125 / 60);
+  assert(garden.plant(2, 'sun'));
+  assert(garden.plant(0, 'sun'));
+  garden.drain();
+  garden.advanceTo(364 / 60);
+  assert.deepEqual(garden.drain().filter(event => event.kind === 'sun'), []);
+  garden.sun = 3;
+  assert.equal(garden.plant(1, 'sun'), false);
+  garden.advanceTo(365 / 60);
+  assert.deepEqual(garden.drain().filter(event => event.kind === 'sun').map(event => event.point), [plots[0], plots[2]]);
+  assert(garden.plant(1, 'sun'));
+  const settled = garden.sun;
+  garden.advanceTo(365 / 60);
+  assert.equal(garden.sun, settled);
+  assert.deepEqual(garden.drain().map(event => event.kind), ['plant']);
+  garden.advanceTo(605 / 60);
+  assert.deepEqual(garden.drain().filter(event => event.kind === 'sun').map(event => event.point), [plots[0], plots[1], plots[2]]);
+});
+
+test('equal-position visitors retain arrival order and a warming grants three sunlight once', () => {
+  const garden = new Garden();
+  garden.advanceTo(.25);
+  assert(garden.plant(0, 'rose'));
+  garden.drain();
+  // Two identical visitors one step into range of the first rose.
+  for (const id of [9, 11]) {
+    garden.visitors.push({ id, kind: 'flake', at: 0, point: path[0].point, health: 21, slow: false });
+  }
+  const before = garden.sun;
+  garden.advanceTo(16 / 60);
+  assert.deepEqual(garden.drain().map(event => event.kind), ['spark', 'warm']);
+  assert.deepEqual(garden.visitors.map(visitor => visitor.id), [11]);
+  assert.equal(garden.warmed, 1);
+  assert.ok(Math.abs(garden.sun - before - 4.1 / 60 - 3) < 1e-10);
+});
+
+test('a lethal arrival on the last tick defeats the garden', () => {
+  const garden = new Garden();
+  garden.heat = 100000;
+  garden.advanceTo(3599 / 60);
+  const end = path.at(-1);
+  garden.heat = 16;
+  garden.visitors = [{ id: 100, kind: 'flake', at: end.distance - .1, point: position(end.distance - .1), health: 21, slow: false }];
+  garden.drain();
+  garden.advanceTo(60);
+  assert.deepEqual(garden.drain().map(event => event.kind), ['frost']);
+  assert.equal(garden.heat, 0);
+  assert.equal(garden.result, 'loss');
+  garden.advanceTo(600);
+  assert.deepEqual(garden.drain(), []);
+});

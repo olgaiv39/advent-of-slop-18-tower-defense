@@ -34,3 +34,6 @@ Run `docker compose up --build` to serve the production build locally. See the [
 ## Simulation timing
 
 The Garden owns its 60 Hz simulation clock. Fractional elapsed time carries forward until a full tick, and a single update can process at most the 3,600 ticks in the authored night. Each tick preserves the existing order for spawning, movement, planting effects and terminal outcomes. Visual frames and paused or hidden time do not determine event order.
+
+Sunflowers settle every 240 simulation ticks after planting. Multiple plants due
+on a tick pay in bed order before the next placement can spend that sunlight.

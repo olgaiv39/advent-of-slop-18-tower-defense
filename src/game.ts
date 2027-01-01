@@ -4,6 +4,7 @@ export type SpiritKind = keyof typeof spirits;
 export const duration = 60;
 const ticksPerSecond = 60;
 const tickTolerance = 1e-7;
+const sunflowerInterval = 4 * ticksPerSecond;
 export const flower: Point = [599, 437];
 
 export const plants = {
@@ -76,7 +77,9 @@ export function position(at: number): Point {
   return [a.point[0] + (b.point[0] - a.point[0]) * t, a.point[1] + (b.point[1] - a.point[1]) * t];
 }
 
-type Resident = { kind: Defender; ready: number; planted: number };
+type Resident = { planted: number } & (
+  { kind: 'sun'; readyTick: number } | { kind: Exclude<Defender, 'sun'>; ready: number }
+);
 export type Spirit = { kind: SpiritKind; at: number; point: Point; health: number; id: number; slow: boolean };
 export type Event =
   | { kind: 'plant' | 'warm' | 'frost' | 'sun' | 'orchid'; point: Point }
@@ -99,7 +102,9 @@ export class Garden {
     if (this.result || !Number.isInteger(index) || !plots[index] || !Object.hasOwn(plants, kind) ||
         this.residents[index] || this.sun < plants[kind].cost) return false;
     this.sun -= plants[kind].cost;
-    this.residents[index] = { kind, ready: this.time + (kind === 'sun' ? 4 : 0), planted: this.time };
+    this.residents[index] = kind === 'sun'
+      ? { kind, readyTick: this.tick + sunflowerInterval, planted: this.time }
+      : { kind, ready: this.time, planted: this.time };
     this.events.push({ kind: 'plant', point: plots[index] });
     return true;
   }
@@ -132,14 +137,16 @@ export class Garden {
     }
 
     this.residents.forEach((resident, i) => {
-      if (!resident || resident.ready > this.time || resident.kind === 'lavender') return;
+      if (!resident || resident.kind === 'lavender') return;
       const point = plots[i]!;
       if (resident.kind === 'sun') {
+        if (resident.readyTick > this.tick) return;
         this.sun += 16;
-        resident.ready += 4;
+        resident.readyTick += sunflowerInterval;
         this.events.push({ kind: 'sun', point });
         return;
       }
+      if (resident.ready > this.time) return;
       const inRange = this.visitors.filter((visitor) => visitor.health > 0 && distance(point, visitor.point) <= plants[resident.kind].range);
       if (!inRange.length) return;
       if (resident.kind === 'rose') {
